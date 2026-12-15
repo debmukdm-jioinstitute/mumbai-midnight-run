@@ -67,6 +67,7 @@
   #vign { position:absolute; inset:0; box-shadow: inset 0 0 160px rgba(0,0,0,.65); }
   .tag { position:absolute; transform:translate(-50%,-100%); font-size:12px; font-weight:700; text-shadow:0 0 6px #000,0 0 3px #000; white-space:nowrap; }
   #bigmapwrap { position:fixed; inset:0; background:rgba(5,3,12,.92); z-index:20; display:flex; align-items:center; justify-content:center; }
+  #bigmapwrap button { padding:8px 12px; font-size:13px; flex:0 1 auto; }
   #bigmap { max-width:96vw; max-height:92vh; border-radius:14px; border:1px solid rgba(255,255,255,.2); }
   #results { position:fixed; inset:0; z-index:25; background:rgba(5,3,12,.8); display:flex; align-items:center; justify-content:center; padding:16px; }
   #results ol { padding-left:22px; font-size:17px; line-height:1.9; }
@@ -124,7 +125,7 @@
   <div class="b" id="tn" style="right:20px;bottom:124px;width:64px;height:64px">Nitro</div>
   <div class="b" id="td" style="right:100px;bottom:106px;width:64px;height:64px">Drift</div>
 </div>
-<div id="bigmapwrap" class="hidden"><canvas id="bigmap"></canvas></div>
+<div id="bigmapwrap" class="hidden"><div style="display:flex;flex-direction:column;align-items:center;gap:10px"><div class="row" style="flex-wrap:wrap;justify-content:center"><button id="pickfrom" class="alt">Tap map: set start</button><button id="pickto" class="alt" style="outline:2px solid #2dd4ff">Tap map: set destination</button><button id="pickcar" class="alt">Start from my car</button><button id="clearroute" class="alt">Clear route</button><button id="mapclose">Close map</button></div><canvas id="bigmap"></canvas></div></div>
 <div id="results" class="hidden"><div class="card"><h1>Race results</h1><ol id="resl"></ol><div class="row"><button id="again">Race again</button><button id="resclose" class="alt">Keep driving</button></div></div></div>
 <div id="loading" class="hidden">Loading Mumbai…</div>
 <script type="module" src="/src/main.js"></script>

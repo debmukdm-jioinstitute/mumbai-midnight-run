@@ -10,6 +10,7 @@ import { Traffic } from './traffic.js';
 import { Particles, Skids } from './fx.js';
 import { Sound } from './audio.js';
 import { Net, newCode } from './net.js';
+import { makeNav } from './nav.js';
 
 const $ = (id) => document.getElementById(id);
 const store = { get: (k, d) => localStorage.getItem('mmr_' + k) ?? d, set: (k, v) => localStorage.setItem('mmr_' + k, v) };
@@ -39,6 +40,7 @@ const ST = { mode: 'menu', route: ROUTES[0], cps: [], cp: 1, state: 'roam', cdEn
 const players = new Map(); // remote id -> player
 const roster = new Map(); // id -> {name,color} (host authority)
 const keys = new Set();
+const NAV = { from: null, to: null, route: null, idx: 0, remain: 0, name: '', pick: 'to', cum: [], t: 0 };
 const touch = { l: 0, r: 0, g: 0, b: 0, n: 0, d: 0 };
 
 async function boot() {
@@ -70,7 +72,10 @@ async function boot() {
   const smoke = new Particles(scene, 500, false), glow = new Particles(scene, 700, true), skids = new Skids(scene);
   const beams = [0, 1].map((i) => makeBeam(scene, i));
   const map = buildMap(world);
-  G = { renderer, scene, camera, composer, bloom, moon, world, veh, car, traffic, smoke, glow, skids, beams, map, q, fov: 62, camAng: 0, camPos: new THREE.Vector3(), mm: $('mini').getContext('2d') };
+  const route = makeNav(world);
+  const chev = new THREE.InstancedMesh(new THREE.ShapeGeometry(new THREE.Shape([[0, 3], [3.2, -2.4], [0, -0.6], [-3.2, -2.4]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 2.2, 3.2), toneMapped: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }), 36);
+  chev.frustumCulled = false; chev.count = 0; scene.add(chev);
+  G = { route, chev, renderer, scene, camera, composer, bloom, moon, world, veh, car, traffic, smoke, glow, skids, beams, map, q, fov: 62, camAng: 0, camPos: new THREE.Vector3(), mm: $('mini').getContext('2d') };
   addEventListener('resize', onResize); onResize();
   requestAnimationFrame(loop);
 }
@@ -122,7 +127,32 @@ addEventListener('blur', () => keys.clear());
   const el = $(id), on = (v) => (e) => { e.preventDefault(); touch[k] = v; el.classList.toggle('on', !!v); };
   el.addEventListener('pointerdown', on(1)); ['pointerup', 'pointercancel', 'pointerleave'].forEach((n) => el.addEventListener(n, on(0)));
 });
-$('bigmapwrap').onclick = () => $('bigmapwrap').classList.add('hidden');
+$('mapclose').onclick = () => $('bigmapwrap').classList.add('hidden');
+$('pickfrom').onclick = () => { NAV.pick = 'from'; $('pickfrom').style.outline = '2px solid #2dd4ff'; $('pickto').style.outline = ''; };
+$('pickto').onclick = () => { NAV.pick = 'to'; $('pickto').style.outline = '2px solid #2dd4ff'; $('pickfrom').style.outline = ''; };
+$('pickcar').onclick = () => { NAV.from = null; planRoute(); };
+$('clearroute').onclick = () => { NAV.from = NAV.to = NAV.route = null; };
+$('bigmap').onclick = (e) => {
+  const c = e.currentTarget, r = c.getBoundingClientRect(), { map } = G;
+  const x = (e.clientX - r.left) * c.width / r.width / map.sc + map.b.minX, z = (e.clientY - r.top) * c.height / r.height / map.sc + map.b.minZ;
+  if (NAV.pick === 'from') NAV.from = { x, z }; else NAV.to = { x, z };
+  planRoute();
+};
+function nearestName(x, z) { let b = null, bd = 1e9; for (const p of G.world.places) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; b = p; } } return b.name; }
+function planRoute() {
+  if (!NAV.to) return; const { veh } = G, a = NAV.from || { x: veh.x, z: veh.z };
+  const r = G.route(a.x, a.z, NAV.to.x, NAV.to.z); NAV.t = performance.now();
+  if (!r) { NAV.route = null; return toast('No road route found'); }
+  NAV.route = r; NAV.idx = 0; NAV.name = nearestName(NAV.to.x, NAV.to.z); NAV.cum = [0]; for (let i = 1; i < r.length; i++) NAV.cum.push(NAV.cum[i - 1] + Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z));
+}
+function navTick() {
+  if (ST.state === 'race' && ST.cps[ST.cp]) { const c = ST.cps[ST.cp]; if (!NAV.to || NAV.race !== ST.cp) { NAV.race = ST.cp; NAV.to = { x: c.x, z: c.z }; NAV.from = null; planRoute(); } }
+  const r = NAV.route; if (!r) return; const { veh } = G;
+  for (let i = 0; i < 40 && NAV.idx < r.length - 1 && Math.hypot(r[NAV.idx + 1].x - veh.x, r[NAV.idx + 1].z - veh.z) < Math.hypot(r[NAV.idx].x - veh.x, r[NAV.idx].z - veh.z); i++) NAV.idx++;
+  NAV.remain = NAV.cum[r.length - 1] - NAV.cum[NAV.idx];
+  if (NAV.remain < 45 && ST.state !== 'race') { toast('You have arrived: ' + NAV.name, 2600); NAV.from = NAV.to = NAV.route = null; }
+  else if (Math.hypot(r[NAV.idx].x - veh.x, r[NAV.idx].z - veh.z) > 80 && performance.now() - NAV.t > 2500) planRoute(); // off route: reroute
+}
 function readInput() {
   const k = (...c) => c.some((x) => keys.has(x));
   const steer = (k('KeyD', 'ArrowRight') || touch.r ? 1 : 0) - (k('KeyA', 'ArrowLeft') || touch.l ? 1 : 0);
@@ -316,6 +346,9 @@ function updateVisuals(dt, t) {
     G.skids.add(x, z, Math.atan2(veh.vx, veh.vz)); if (Math.random() < 0.7) G.smoke.emit(x, 0.3, z, (Math.random() - 0.5) * 3, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 3, 1.1, 1.2, 5, 0.75, 0.75, 0.8, 0.35);
   }
   if (veh.nitroOn) for (const s of [-1, 1]) G.glow.emit(veh.x - fx * 3 + lx * 0.45 * s, 0.7, veh.z - fz * 3 + lz * 0.45 * s, -fx * 20 + (Math.random() - 0.5) * 3, Math.random() * 2, -fz * 20 + (Math.random() - 0.5) * 3, 0.4, 1.6, 0.2, 0.5, 1.6, 4, 0.9);
+  { const r = NAV.route, ch = G.chev; if (r) { const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0); let c = 0, acc = (t * 14) % 16, d = 0;
+      for (let i = NAV.idx; i < r.length - 1 && c < 36; i++) { const a = r[i], b = r[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; d += l; while (acc < d && c < 36) { const u = 1 - (d - acc) / l; if (acc > 8) { const k = Math.max(0.5, 1 - (acc - 8) / 600); M.compose(V.set(a.x + (b.x - a.x) * u, 0.3, a.z + (b.z - a.z) * u), Q.setFromAxisAngle(Y, Math.atan2(b.x - a.x, b.z - a.z)), S.set(k, 1, k)); ch.setMatrixAt(c++, M); } acc += 16; } }
+      ch.count = c; ch.instanceMatrix.needsUpdate = true; } else ch.count = 0; }
   G.smoke.update(dt); G.glow.update(dt);
   sound.engine(veh.vf, ST.state === 'countdown' ? 0.3 : (readInput().throttle), veh.drift * (skidding ? 1 : 0.3), veh.nitroOn, Math.min(1, sp / 300));
   // hud
@@ -331,12 +364,14 @@ function hud(t) {
   $('rname').innerHTML = `<b>${ST.route.name}</b>`;
   $('rinfo').innerHTML = !n ? 'Drive anywhere. Explore the whole city.' : ST.state === 'roam' ? `Waiting at the start line.${net.active && !net.isHost ? ' The host starts the race.' : ''}` :
     `Checkpoint ${Math.min(ST.cp - 1, n - 1)} of ${n - 1}<br>Time ${fmt(ST.state === 'done' ? ST.fin : ST.time)}${ent.length > 1 ? `<br>Position ${rank} of ${ent.length}` : ''}`;
-  const tgt = n ? (ST.state === 'roam' ? ST.cps[0] : ST.cp < n ? ST.cps[ST.cp] : null) : null;
+  navTick();
+  let tgt = n ? (ST.state === 'roam' ? ST.cps[0] : ST.cp < n ? ST.cps[ST.cp] : null) : null;
+  if (NAV.route) { const p = NAV.route[Math.min(NAV.idx + 10, NAV.route.length - 1)]; tgt = { x: p.x, z: p.z, name: ST.state === 'race' ? tgt?.name || NAV.name : NAV.name, d: NAV.remain }; }
   $('arrowbox').classList.toggle('hidden', !tgt);
   G.beams.forEach((b, i) => { const c = n ? (ST.state === 'roam' ? (i ? null : ST.cps[0]) : ST.cps[ST.cp + i]) : null; b.visible = !!c && ST.state !== 'done'; if (c) b.position.set(c.x, 0, c.z); });
   if (tgt) {
     const dx = tgt.x - veh.x, dz = tgt.z - veh.z, rel = Math.atan2(dx, dz) - G.camAng; $('arrow').style.transform = `rotate(${rel}rad)`;
-    $('atext').textContent = `${tgt.name} · ${(Math.hypot(dx, dz) * METRES / 1000).toFixed(1)} kilometres`;
+    $('atext').textContent = `${tgt.name} · ${((tgt.d ?? Math.hypot(dx, dz)) * METRES / 1000).toFixed(1)} kilometres`;
   }
   const a = world.placeInfo(veh.x, veh.z); if (a && a !== ST.area) { ST.area = a; $('area').textContent = a; $('area').classList.add('show'); clearTimeout(ST.areaT); ST.areaT = setTimeout(() => $('area').classList.remove('show'), 2600); } else if (!a) ST.area = '';
   drawMini(); if (!$('bigmapwrap').classList.contains('hidden')) drawBig();
@@ -350,6 +385,7 @@ function drawMini() {
 }
 function markers(g, r) {
   const { map } = G, P = (x, z) => [(x - map.b.minX) * map.sc, (z - map.b.minZ) * map.sc], n = ST.cps.length;
+  if (NAV.route) { g.strokeStyle = '#2dffb0'; g.lineWidth = r / 2.2; g.lineJoin = 'round'; g.beginPath(); NAV.route.forEach((p, i) => { const [x, y] = P(p.x, p.z); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
   if (n) { const list = ST.state === 'roam' ? [ST.cps[0]] : ST.cps.slice(ST.cp, ST.cp + 2); list.forEach((c, i) => { const [x, y] = P(c.x, c.z); g.fillStyle = i ? '#ff2dd4' : '#2dd4ff'; g.strokeStyle = '#fff'; g.lineWidth = r / 5; g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill(); g.stroke(); }); }
   for (const p of players.values()) { const [x, y] = P(p.x, p.z); g.fillStyle = '#' + CAR_COLORS[p.color % 8].toString(16).padStart(6, '0'); g.strokeStyle = '#000'; g.lineWidth = r / 6; g.beginPath(); g.arc(x, y, r * 0.8, 0, 6.3); g.fill(); g.stroke(); }
 }
@@ -357,6 +393,7 @@ function drawBig() {
   const { map, veh } = G, c = $('bigmap'); if (c.width !== map.c.width) { c.width = map.c.width; c.height = map.c.height; }
   const g = c.getContext('2d'); g.drawImage(map.c, 0, 0); markers(g, 11);
   const x = (veh.x - map.b.minX) * map.sc, y = (veh.z - map.b.minZ) * map.sc; g.fillStyle = '#fff'; g.strokeStyle = '#ff2d6f'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 9, 0, 6.3); g.fill(); g.stroke();
+  for (const [pt, col, txt] of [[NAV.from, '#ffd22d', 'Start'], [NAV.to, '#ff2d6f', 'Destination']]) if (pt) { const px = (pt.x - map.b.minX) * map.sc, py = (pt.z - map.b.minZ) * map.sc; g.fillStyle = col; g.strokeStyle = '#fff'; g.beginPath(); g.arc(px, py, 10, 0, 6.3); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '700 14px "Google Sans"'; g.fillText(txt, px + 14, py + 5); }
 }
 
 // expose for quick debugging in the browser console
