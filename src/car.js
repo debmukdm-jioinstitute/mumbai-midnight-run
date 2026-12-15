@@ -50,12 +50,12 @@ export function createCarMesh(colorIdx = 0, withLight = false) {
   const flames = new THREE.Group();
   const f = new THREE.Mesh(new THREE.ConeGeometry(0.16, 2.2, 8).rotateX(-Math.PI / 2).translate(0, 0, -1.1), flameM); f.position.set(0, 0.7, -2.4); flames.add(f);
   flames.visible = false; root.add(flames);
-  let spot = null;
+  let spot = null, underL = null;
   if (withLight) {
     spot = new THREE.SpotLight(0xfff1d6, 900, 140, 0.5, 0.6, 1.4); spot.position.set(0, 1, 2); spot.target.position.set(0, 0, 40); root.add(spot, spot.target);
-    const under = new THREE.PointLight(neon, 120, 14, 2); under.position.set(0, 0.6, 0); root.add(under);
+    const under = new THREE.PointLight(neon, 120, 14, 2); under.position.set(0, 0.6, 0); root.add(under); underL = under;
   }
-  return { root, paint, wheels, tail, flames, glow, spot, setColor(i) { paint.color.setHex(CAR_COLORS[i % 8]); glow.material.color.setHex(NEON_COLORS[i % 8]).multiplyScalar(1.8); } };
+  return { root, paint, wheels, tail, flames, glow, spot, under: underL, setColor(i) { paint.color.setHex(CAR_COLORS[i % 8]); glow.material.color.setHex(NEON_COLORS[i % 8]).multiplyScalar(1.8); } };
 }
 
 export class Vehicle {

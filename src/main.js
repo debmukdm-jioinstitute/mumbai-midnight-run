@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildWorld } from './world.js';
 import { makeSat } from './sat.js';
+import { applyTod, TOD } from './tod.js';
 import { ROUTES, S as METRES } from './geo.js';
 import { createCarMesh, Vehicle, CAR_COLORS } from './car.js';
 import { Traffic } from './traffic.js';
@@ -28,6 +29,7 @@ const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d 
 let colorIdx = +store.get('color', 0);
 $('name').value = store.get('name', '');
 $('quality').value = store.get('quality', isTouch ? 'balanced' : 'high');
+$('tod').value = store.get('tod', 'morning'); $('tod').onchange = () => { store.set('tod', $('tod').value); if (G) applyTod(G, $('tod').value); };
 ROUTES.forEach((r) => $('route').add(new Option(r.name, r.id)));
 CAR_COLORS.forEach((c, i) => { const s = document.createElement('i'); s.style.background = '#' + c.toString(16).padStart(6, '0'); s.style.color = s.style.background; if (i === colorIdx) s.className = 'on'; s.onclick = () => { colorIdx = i; store.set('color', i); [...$('sw').children].forEach((e, j) => e.className = j === i ? 'on' : ''); }; $('sw').appendChild(s); });
 const urlRoom = new URLSearchParams(location.search).get('room'); if (urlRoom) $('code').value = urlRoom.toUpperCase().slice(0, 5);
@@ -52,18 +54,14 @@ async function boot() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = q.shadows; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x3a1a44, 0.00085);
+  scene.fog = new THREE.FogExp2(0xb4c6d8, 0.0006);
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 1.5, 7000);
-  scene.add(new THREE.HemisphereLight(0x7a6cff, 0x20102a, 0.45));
+  const hemi = new THREE.HemisphereLight(0xbcd4ff, 0x77746a, 0.9); scene.add(hemi);
   const moon = new THREE.DirectionalLight(0xa9b8ff, 1.1); moon.castShadow = q.shadows; moon.shadow.mapSize.set(q.shadowSize, q.shadowSize);
   const sc = moon.shadow.camera; sc.left = sc.bottom = -140; sc.right = sc.top = 140; sc.near = 10; sc.far = 600; moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.6;
   scene.add(moon, moon.target);
   const world = buildWorld(scene, { maxBuildings: q.buildings });
   const sat = makeSat(scene, world, q.sat);
-  { // sky reflections for car paint and water
-    const es = new THREE.Scene(); es.add(new THREE.Mesh(world.sky.geometry, world.sky.material));
-    const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(es, 0, 1, 7000).texture; scene.environmentIntensity = 0.5; pm.dispose();
-  }
   const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: q.msaa });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
@@ -77,7 +75,8 @@ async function boot() {
   const route = makeNav(world);
   const chev = new THREE.InstancedMesh(new THREE.ShapeGeometry(new THREE.Shape([[0, 3], [3.2, -2.4], [0, -0.6], [-3.2, -2.4]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 2.2, 3.2), toneMapped: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }), 36);
   chev.frustumCulled = false; chev.count = 0; scene.add(chev);
-  G = { route, chev, renderer, scene, camera, composer, bloom, moon, world, veh, car, traffic, sat, smoke, glow, skids, beams, map, q, fov: 62, camAng: 0, camPos: new THREE.Vector3(), mm: $('mini').getContext('2d') };
+  G = { hemi, sunDir: new THREE.Vector3(), route, chev, renderer, scene, camera, composer, bloom, moon, world, veh, car, traffic, sat, smoke, glow, skids, beams, map, q, fov: 62, camAng: 0, camPos: new THREE.Vector3(), mm: $('mini').getContext('2d') };
+  applyTod(G, $('tod').value);
   addEventListener('resize', onResize); onResize();
   requestAnimationFrame(loop);
 }
@@ -120,7 +119,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (ST.mode !== 'play') return;
-  if (e.code === 'KeyR') respawn(); if (e.code === 'KeyM') $('bigmapwrap').classList.toggle('hidden'); if (e.code === 'KeyC') ST.cam = (ST.cam + 1) % 3;
+  if (e.code === 'KeyT') { const k = Object.keys(TOD), n = k[(k.indexOf($('tod').value) + 1) % k.length]; $('tod').value = n; $('tod').onchange(); toast('View: ' + $('tod').selectedOptions[0].text); } if (e.code === 'KeyR') respawn(); if (e.code === 'KeyM') $('bigmapwrap').classList.toggle('hidden'); if (e.code === 'KeyC') ST.cam = (ST.cam + 1) % 3;
   if (e.code === 'KeyV') toast(sound.toggle() ? 'Sound off' : 'Sound on'); if (e.code === 'Escape') openMenu();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -185,6 +184,7 @@ function spawnAt(slot = 0, count = 1) {
     const p = world.places.find((q) => q.name === 'Marine Drive'), nr = world.nearestRoad(p.x, p.z);
     veh.place(nr.x + nr.tz * (slot % 2 ? 4 : -4) - nr.tx * slot * 6, nr.z - nr.tx * (slot % 2 ? 4 : -4) - nr.tz * slot * 6, Math.atan2(nr.tx, nr.tz));
   }
+  if (world.collide(veh.x, veh.z, 3)) { const n = world.nearestRoad(veh.x, veh.z, 60); if (n) veh.place(n.x, n.z, veh.th); } // never spawn inside a building
   veh.nitro = 1;
 }
 function startRace(order, cd = 4) {
@@ -339,7 +339,7 @@ function updateVisuals(dt, t) {
   camera.lookAt(veh.x + sx * 8, ST.cam === 2 ? 1.2 : 1.6, veh.z + sz * 8);
   const fovT = 60 + Math.min(sp, 340) / 340 * 20 + (veh.nitroOn ? 12 : 0); G.fov += (fovT - G.fov) * Math.min(1, 4 * dt); camera.fov = G.fov; camera.updateProjectionMatrix();
   world.sky.position.copy(camera.position); world.water.position.x = veh.x; world.water.position.z = veh.z; world.waterNormal.offset.set(t * 0.004, t * 0.006);
-  moon.position.set(veh.x - 90, 170, veh.z - 110); moon.target.position.set(veh.x, 0, veh.z);
+  moon.position.set(veh.x + G.sunDir.x * 200, Math.max(G.sunDir.y, 0.12) * 200, veh.z + G.sunDir.z * 200); moon.target.position.set(veh.x, 0, veh.z);
   // effects
   const fx = Math.sin(veh.th), fz = Math.cos(veh.th), lx = Math.cos(veh.th), lz = -Math.sin(veh.th);
   const skidding = (veh.drift > 6 && Math.abs(veh.vf) > 12) || (veh.brakeLit && Math.abs(veh.vf) > 30);

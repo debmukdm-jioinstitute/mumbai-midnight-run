@@ -33,8 +33,8 @@ export function buildWorld(scene, opts = {}) {
 
   // ---------- ground & water ----------
   const groundTex = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#1b1f26'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2600; i++) { const v = 24 + Math.random() * 22; g.fillStyle = `rgb(${v},${v + 3},${v + 8})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    g.fillStyle = '#6a6860'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) { const v = 80 + Math.random() * 40; g.fillStyle = `rgb(${v},${v - 2},${v - 8})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
   });
   groundTex.repeat.set(1 / 60, 1 / 60);
   const landShape = new THREE.Shape(landXZ.map(([x, z]) => new THREE.Vector2(x, z)));
@@ -253,15 +253,17 @@ export function buildWorld(scene, opts = {}) {
       }
     }
   }
+  const winU = { value: 1 };
   const bm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.12 });
   bm.onBeforeCompile = (sh) => {
+    sh.uniforms.uWin = winU;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying vec3 vN0; varying float vSeed;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
         vL = vec3(transformed.x * sc.x, transformed.y * sc.y + sc.y * 0.5, transformed.z * sc.z);
         vN0 = normal; vSeed = float(gl_InstanceID);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vL; varying vec3 vN0; varying float vSeed;
+        varying vec3 vL; varying vec3 vN0; varying float vSeed; uniform float uWin;
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         { vec3 an = abs(vN0);
@@ -272,7 +274,7 @@ export function buildWorld(scene, opts = {}) {
             float r = h21(c + vec2(vSeed * 1.7, vSeed * 0.37));
             float on = step(0.42, r) * step(2.5, vL.y);
             vec3 wc = mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.8, 1.0), step(0.82, r));
-            totalEmissiveRadiance += win * on * wc * (0.8 + r * 0.7);
+            totalEmissiveRadiance += win * on * wc * (0.8 + r * 0.7) * uWin;
             diffuseColor.rgb *= 1.0 - win * 0.55;
           } }`);
   };
@@ -280,7 +282,7 @@ export function buildWorld(scene, opts = {}) {
   const col = new THREE.Color();
   bInst.forEach((b, i) => {
     M.compose(V.set(b.x, b.h / 2, b.z), Q.setFromAxisAngle(Y, b.yaw), SC.set(b.w, b.h, b.d)); bMesh.setMatrixAt(i, M);
-    if (b.tier === 1 && rnd() < 0.5) col.setHSL(rnd(), 0.45, 0.22 + rnd() * 0.1); else col.setHSL(0.55 + rnd() * 0.12, 0.08 + rnd() * 0.15, 0.2 + rnd() * 0.2);
+    if (b.tier === 1 && rnd() < 0.6) col.setHSL([0.08, 0.11, 0.55, 0.03, 0.14][(rnd() * 5) | 0], 0.25 + rnd() * 0.2, 0.42 + rnd() * 0.2); else col.setHSL(0.1 + rnd() * 0.5, 0.03 + rnd() * 0.1, 0.38 + rnd() * 0.3);
     bMesh.setColorAt(i, col);
   });
   SC.set(1, 1, 1);
@@ -330,19 +332,24 @@ export function buildWorld(scene, opts = {}) {
   }
 
   // ---------- sky ----------
+  const V3 = () => ({ value: new THREE.Vector3() });
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: {},
+    uniforms: { uTop: V3(), uMid: V3(), uHor: V3(), uLow: V3(), uSun: V3(), uSunDir: V3(), uCloud: V3(), uSunI: { value: 0 }, uStars: { value: 1 }, uMoon: { value: 1 } },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `varying vec3 vP;
+    fragmentShader: `varying vec3 vP; uniform vec3 uTop, uMid, uHor, uLow, uSun, uSunDir, uCloud; uniform float uSunI, uStars, uMoon;
       float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a = h(vec3(i,1.0)), b = h(vec3(i+vec2(1,0),1.0)), c = h(vec3(i+vec2(0,1),1.0)), d = h(vec3(i+vec2(1,1),1.0)); return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }
       void main(){
         vec3 d = normalize(vP); float y = max(d.y, 0.0);
-        vec3 top = vec3(0.012,0.012,0.05), mid = vec3(0.12,0.05,0.28), hor = vec3(0.95,0.3,0.4), low = vec3(1.0,0.55,0.3);
-        vec3 c = mix(low, hor, smoothstep(0.0,0.05,y)); c = mix(c, mid, smoothstep(0.03,0.28,y)); c = mix(c, top, smoothstep(0.2,0.85,y));
-        vec3 g = floor(d * 260.0); float st = step(0.9975, h(g)) * smoothstep(0.12, 0.5, y); c += vec3(st);
-        vec3 md = normalize(vec3(-0.55,0.42,-0.72)); float m = smoothstep(0.9985, 0.9994, dot(d, md)); c += vec3(1.2,1.2,1.0) * m + vec3(0.25,0.28,0.4) * pow(max(dot(d, md),0.0), 90.0);
-        if (d.y < 0.0) c = low * 0.25;
+        vec3 c = mix(uLow, uHor, smoothstep(0.0,0.04,y)); c = mix(c, uMid, smoothstep(0.03,0.3,y)); c = mix(c, uTop, smoothstep(0.2,0.9,y));
+        float sd = max(dot(d, normalize(uSunDir)), 0.0);
+        c += uSun * (pow(sd, 6.0) * 0.12 + pow(sd, 48.0) * 0.45 + smoothstep(0.9994, 0.9998, sd) * 8.0) * uSunI;
+        vec2 cp = d.xz / (d.y + 0.25) * 2.2; float cl = n2(cp) * 0.55 + n2(cp * 2.3) * 0.3 + n2(cp * 5.1) * 0.15;
+        c = mix(c, uCloud * (0.75 + 0.5 * pow(sd, 3.0) * uSunI), smoothstep(0.52, 0.82, cl) * smoothstep(0.02, 0.22, d.y) * 0.85);
+        vec3 g = floor(d * 260.0); c += vec3(step(0.9975, h(g)) * smoothstep(0.12, 0.5, y) * uStars);
+        vec3 md = normalize(vec3(-0.55,0.42,-0.72)); float m = smoothstep(0.9985, 0.9994, dot(d, md)); c += (vec3(1.2,1.2,1.0) * m + vec3(0.25,0.28,0.4) * pow(max(dot(d, md),0.0), 90.0)) * uMoon;
+        if (d.y < 0.0) c = uLow;
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -363,5 +370,8 @@ export function buildWorld(scene, opts = {}) {
     return best;
   }
   const bounds = { minX: -200, maxX: 6300, minZ: -6500, maxZ: 400 };
-  return { sky, water, waterNormal, roads, places, landXZ, islandsXZ, lakesXZ, onLand, nearestRoad, collide, routeCheckpoints, placeInfo, bounds, buildingCount: bInst.length };
+  const setNight = (k) => {
+    winU.value = k; heads.material.color.setRGB(0.25 + 2.95 * k, 0.25 + 1.95 * k, 0.25 + 0.85 * k); pools.material.opacity = 0.22 * k; pools.visible = k > 0.05; nMesh.material.color.setScalar(0.12 + 0.88 * k);
+  };
+  return { setNight, sky, water, waterNormal, roads, places, landXZ, islandsXZ, lakesXZ, onLand, nearestRoad, collide, routeCheckpoints, placeInfo, bounds, buildingCount: bInst.length };
 }
