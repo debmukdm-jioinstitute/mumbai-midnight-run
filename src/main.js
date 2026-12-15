@@ -4,6 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildWorld } from './world.js';
+import { makeSat } from './sat.js';
 import { ROUTES, S as METRES } from './geo.js';
 import { createCarMesh, Vehicle, CAR_COLORS } from './car.js';
 import { Traffic } from './traffic.js';
@@ -15,9 +16,9 @@ import { makeNav } from './nav.js';
 const $ = (id) => document.getElementById(id);
 const store = { get: (k, d) => localStorage.getItem('mmr_' + k) ?? d, set: (k, v) => localStorage.setItem('mmr_' + k, v) };
 const QUAL = {
-  high: { pr: 2, shadows: true, shadowSize: 2048, bloom: 0.5, msaa: 4, buildings: 11000, traffic: 90 },
-  balanced: { pr: 1.5, shadows: true, shadowSize: 1024, bloom: 0.42, msaa: 2, buildings: 7500, traffic: 60 },
-  low: { pr: 1, shadows: false, shadowSize: 512, bloom: 0.3, msaa: 0, buildings: 4500, traffic: 30 },
+  high: { pr: 2, shadows: true, shadowSize: 2048, bloom: 0.5, msaa: 4, buildings: 11000, traffic: 90, sat: 420 },
+  balanced: { pr: 1.5, shadows: true, shadowSize: 1024, bloom: 0.42, msaa: 2, buildings: 7500, traffic: 60, sat: 280 },
+  low: { pr: 1, shadows: false, shadowSize: 512, bloom: 0.3, msaa: 0, buildings: 4500, traffic: 30, sat: 0 },
 };
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; };
@@ -58,6 +59,7 @@ async function boot() {
   const sc = moon.shadow.camera; sc.left = sc.bottom = -140; sc.right = sc.top = 140; sc.near = 10; sc.far = 600; moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.6;
   scene.add(moon, moon.target);
   const world = buildWorld(scene, { maxBuildings: q.buildings });
+  const sat = makeSat(scene, world, q.sat);
   { // sky reflections for car paint and water
     const es = new THREE.Scene(); es.add(new THREE.Mesh(world.sky.geometry, world.sky.material));
     const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(es, 0, 1, 7000).texture; scene.environmentIntensity = 0.5; pm.dispose();
@@ -75,7 +77,7 @@ async function boot() {
   const route = makeNav(world);
   const chev = new THREE.InstancedMesh(new THREE.ShapeGeometry(new THREE.Shape([[0, 3], [3.2, -2.4], [0, -0.6], [-3.2, -2.4]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 2.2, 3.2), toneMapped: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }), 36);
   chev.frustumCulled = false; chev.count = 0; scene.add(chev);
-  G = { route, chev, renderer, scene, camera, composer, bloom, moon, world, veh, car, traffic, smoke, glow, skids, beams, map, q, fov: 62, camAng: 0, camPos: new THREE.Vector3(), mm: $('mini').getContext('2d') };
+  G = { route, chev, renderer, scene, camera, composer, bloom, moon, world, veh, car, traffic, sat, smoke, glow, skids, beams, map, q, fov: 62, camAng: 0, camPos: new THREE.Vector3(), mm: $('mini').getContext('2d') };
   addEventListener('resize', onResize); onResize();
   requestAnimationFrame(loop);
 }
@@ -350,6 +352,7 @@ function updateVisuals(dt, t) {
       for (let i = NAV.idx; i < r.length - 1 && c < 36; i++) { const a = r[i], b = r[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; d += l; while (acc < d && c < 36) { const u = 1 - (d - acc) / l; if (acc > 8) { const k = Math.max(0.5, 1 - (acc - 8) / 600); M.compose(V.set(a.x + (b.x - a.x) * u, 0.3, a.z + (b.z - a.z) * u), Q.setFromAxisAngle(Y, Math.atan2(b.x - a.x, b.z - a.z)), S.set(k, 1, k)); ch.setMatrixAt(c++, M); } acc += 16; } }
       ch.count = c; ch.instanceMatrix.needsUpdate = true; } else ch.count = 0; }
   G.smoke.update(dt); G.glow.update(dt);
+  G.sat(veh.x, veh.z);
   sound.engine(veh.vf, ST.state === 'countdown' ? 0.3 : (readInput().throttle), veh.drift * (skidding ? 1 : 0.3), veh.nitroOn, Math.min(1, sp / 300));
   // hud
   hud(t);
