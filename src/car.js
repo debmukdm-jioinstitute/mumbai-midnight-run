@@ -14,34 +14,41 @@ function extrudeProfile(pts, depth, bevel = 0.06) {
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 4 });
   g.rotateY(-Math.PI / 2); g.translate(depth / 2, 0, 0); return g;
 }
-const LOWER = [[-2.4, 0.3], [-2.45, 0.75], [-2.1, 0.98], [0.9, 1.0], [1.7, 0.88], [2.35, 0.7], [2.45, 0.45], [2.3, 0.3]];
-const CABIN = [[-1.3, 0.95], [-0.8, 1.4], [0.5, 1.43], [1.15, 0.97]];
+const NOSE = [[-1.9, 0.38], [-1.9, 0.78], [-0.5, 0.86], [0.3, 0.84], [1.0, 0.62], [2.1, 0.42], [2.55, 0.34], [2.5, 0.3], [1.0, 0.26], [-1.6, 0.26]];
 let GEO = null;
 
+// Open-wheel Formula 1 style car: faces +z, wheels at +-0.95 x, +-1.5 z.
 export function createCarMesh(colorIdx = 0, withLight = false) {
-  GEO ||= { lower: extrudeProfile(LOWER, 1.8), cabin: extrudeProfile(CABIN, 1.4, 0.04), wheel: new THREE.CylinderGeometry(0.42, 0.42, 0.32, 18).rotateZ(Math.PI / 2), rim: new THREE.CylinderGeometry(0.27, 0.27, 0.34, 10).rotateZ(Math.PI / 2) };
+  GEO ||= { mono: extrudeProfile(NOSE, 0.62, 0.05), wheel: new THREE.CylinderGeometry(0.42, 0.42, 0.44, 20).rotateZ(Math.PI / 2), rim: new THREE.CylinderGeometry(0.26, 0.26, 0.46, 10).rotateZ(Math.PI / 2), box: new THREE.BoxGeometry(1, 1, 1) };
   const root = new THREE.Group(), color = CAR_COLORS[colorIdx % 8], neon = NEON_COLORS[colorIdx % 8];
-  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.75, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.06 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x06090f, metalness: 0.9, roughness: 0.08 });
-  const body = new THREE.Mesh(GEO.lower, paint); body.castShadow = true; root.add(body);
-  const cabin = new THREE.Mesh(GEO.cabin, glass); cabin.castShadow = true; root.add(cabin);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.05, 1.1), paint); roof.position.set(0, 1.45, -0.15); root.add(roof);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.06, 0.5), paint); wing.position.set(0, 1.28, -2.25); root.add(wing);
-  for (const x of [-0.7, 0.7]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.2), glass); p.position.set(x, 1.1, -2.2); root.add(p); }
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x0b0b0e, roughness: 0.9 }), rimM = new THREE.MeshStandardMaterial({ color: 0xcfd6e3, metalness: 1, roughness: 0.2 });
+  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const carbon = new THREE.MeshStandardMaterial({ color: 0x0c0d11, metalness: 0.5, roughness: 0.35 });
+  const add = (mat, w, h, d, x, y, z, rx = 0, ry = 0) => { const m = new THREE.Mesh(GEO.box, mat); m.scale.set(w, h, d); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); m.castShadow = true; root.add(m); return m; };
+  const mono = new THREE.Mesh(GEO.mono, paint); mono.castShadow = true; root.add(mono);
+  add(paint, 0.55, 0.42, 1.7, -0.58, 0.55, -0.1); add(paint, 0.55, 0.42, 1.7, 0.58, 0.55, -0.1); // sidepods
+  add(carbon, 1.5, 0.05, 3.7, 0, 0.2, 0.1); // floor
+  add(paint, 0.34, 0.46, 0.9, 0, 1.05, -0.75); // airbox
+  add(carbon, 0.5, 0.35, 0.8, 0, 0.62, -1.9); // gearbox
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.3, roughness: 0.25 })); helm.position.set(0, 0.98, 0.2); root.add(helm);
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.025, 6, 14, Math.PI), carbon); halo.rotation.set(Math.PI / 2, 0, Math.PI / 2); halo.position.set(0, 0.96, 0.15); root.add(halo);
+  add(carbon, 2.1, 0.06, 0.5, 0, 0.24, 2.4); add(paint, 1.9, 0.04, 0.3, 0, 0.32, 2.2); // front wing
+  for (const x of [-1.05, 1.05]) add(paint, 0.05, 0.28, 0.7, x, 0.33, 2.35);
+  add(carbon, 1.7, 0.06, 0.5, 0, 1.28, -2.3); add(paint, 1.7, 0.05, 0.3, 0, 1.46, -2.38); // rear wing
+  for (const x of [-0.86, 0.86]) add(paint, 0.05, 0.55, 0.8, x, 1.2, -2.35);
+  add(carbon, 0.06, 0.4, 0.2, 0, 1.12, -2.25);
+  for (const x of [-0.5, 0.5]) for (const z of [1.5, -1.5]) add(carbon, 0.55, 0.035, 0.05, x, 0.5, z, 0, 0); // suspension arms
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x0b0b0e, roughness: 0.85 }), rimM = new THREE.MeshStandardMaterial({ color: 0xcfd6e3, metalness: 1, roughness: 0.2 });
   const wheels = [];
   for (const [x, z] of [[-0.95, 1.5], [0.95, 1.5], [-0.95, -1.5], [0.95, -1.5]]) {
     const w = new THREE.Group(); w.add(new THREE.Mesh(GEO.wheel, rubber), new THREE.Mesh(GEO.rim, rimM)); w.position.set(x, 0.42, z); root.add(w); wheels.push(w);
   }
-  const head = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4, 3.4), toneMapped: false });
-  for (const x of [-0.65, 0.65]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.1), head); h.position.set(x, 0.72, 2.45); root.add(h); }
   const tail = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.05, 0.05), toneMapped: false });
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 0.08), tail); strip.position.set(0, 0.82, -2.46); root.add(strip);
+  const strip = new THREE.Mesh(GEO.box, tail); strip.scale.set(0.3, 0.12, 0.05); strip.position.set(0, 0.7, -2.31); root.add(strip); // rain light
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color(neon).multiplyScalar(1.8), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
   glow.position.y = 0.14; root.add(glow);
   const flameM = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 4), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const flames = new THREE.Group();
-  for (const x of [-0.45, 0.45]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.2, 2.2, 8).rotateX(-Math.PI / 2).translate(0, 0, -1.1), flameM); f.position.set(x, 0.55, -2.5); flames.add(f); }
+  const f = new THREE.Mesh(new THREE.ConeGeometry(0.16, 2.2, 8).rotateX(-Math.PI / 2).translate(0, 0, -1.1), flameM); f.position.set(0, 0.7, -2.4); flames.add(f);
   flames.visible = false; root.add(flames);
   let spot = null;
   if (withLight) {
@@ -61,8 +68,8 @@ export class Vehicle {
     if (frozen) inp = { throttle: 0, brake: 1, steer: 0, handbrake: true, nitro: false };
     const nitroActive = inp.nitro && this.nitro > 0 && inp.throttle > 0 && vf > 5;
     this.nitroOn = nitroActive;
-    const maxS = nitroActive ? 116 : 80;
-    if (inp.throttle > 0) vf += (nitroActive ? 70 : 38) * inp.throttle * Math.max(0, 1 - vf / maxS) * dt;
+    const maxS = nitroActive ? 130 : 95;
+    if (inp.throttle > 0) vf += (nitroActive ? 80 : 46) * inp.throttle * Math.max(0, 1 - vf / maxS) * dt;
     this.brakeLit = inp.brake > 0 && vf > 0.5;
     if (inp.brake > 0) { if (vf > 0.5) vf = Math.max(0, vf - 82 * inp.brake * dt); else vf -= 24 * inp.brake * Math.max(0, 1 + vf / 22) * dt; }
     vf *= 1 - 0.14 * dt; if (!inp.throttle && !inp.brake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 5 * dt);
