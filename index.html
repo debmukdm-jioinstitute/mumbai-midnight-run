@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#07030f" />
+<title>Mumbai Midnight Run – Street Racing from Colaba to Navi Mumbai</title>
+<meta name="description" content="Open-world multiplayer street racing across Mumbai and Navi Mumbai: Marine Drive, the Sea Link, Bandra Kurla Complex, the Vashi Bridge, Atal Setu and more." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+  :root { --pink:#ff2d6f; --cyan:#2dd4ff; --gold:#ffd22d; --glass:rgba(10,8,22,.62); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: 'Google Sans'; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#07030f; color:#fff; touch-action:none; user-select:none; -webkit-user-select:none; }
+  canvas#gl { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .hidden { display:none !important; }
+  button, select, input { font: inherit; }
+  button { cursor:pointer; border:0; color:#fff; background:linear-gradient(135deg,var(--pink),#a30bff); padding:12px 20px; border-radius:12px; font-weight:700; letter-spacing:.02em; box-shadow:0 6px 24px rgba(255,45,111,.35); }
+  button.alt { background:rgba(255,255,255,.12); box-shadow:none; }
+  button:active { transform:scale(.97); }
+  button:disabled { opacity:.5; cursor:default; }
+  input, select { background:rgba(255,255,255,.1); color:#fff; border:1px solid rgba(255,255,255,.2); border-radius:10px; padding:11px 12px; width:100%; outline:none; }
+  select option { color:#111; }
+  /* menu */
+  #menu { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto;
+    background: radial-gradient(1200px 600px at 50% 110%, rgba(255,90,60,.55), transparent 60%), radial-gradient(900px 500px at 80% -10%, rgba(120,40,255,.55), transparent 60%), linear-gradient(#0a0418,#10061f); z-index:30; }
+  #menu .city { position:absolute; inset:auto 0 0 0; height:42%; background:
+    linear-gradient(transparent, rgba(7,3,15,.95)), repeating-linear-gradient(90deg, #120a24 0 38px, #1a0f33 38px 70px, #0e0820 70px 104px); opacity:.9; clip-path: polygon(0 40%,6% 40%,6% 15%,12% 15%,12% 50%,18% 50%,18% 5%,24% 5%,24% 35%,31% 35%,31% 20%,37% 20%,37% 55%,44% 55%,44% 10%,50% 10%,50% 38%,57% 38%,57% 22%,63% 22%,63% 60%,70% 60%,70% 0,76% 0,76% 30%,83% 30%,83% 18%,90% 18%,90% 45%,100% 45%,100% 100%,0 100%); }
+  .card { position:relative; width:min(520px,100%); background:var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border:1px solid rgba(255,255,255,.14); border-radius:20px; padding:22px; box-shadow:0 20px 80px rgba(0,0,0,.6); }
+  h1 { margin:0; font-size:clamp(28px,6vw,40px); line-height:1; font-weight:700; letter-spacing:.01em; background:linear-gradient(90deg,#fff,var(--gold) 45%,var(--pink)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sub { margin:6px 0 16px; color:#cbbfe6; font-size:14px; }
+  label { display:block; font-size:12px; color:#bdb0dd; margin:12px 0 6px; text-transform:uppercase; letter-spacing:.08em; }
+  .row { display:flex; gap:10px; } .row > * { flex:1; }
+  .sw { display:flex; gap:8px; flex-wrap:wrap; } .sw i { width:34px; height:34px; border-radius:50%; border:3px solid transparent; cursor:pointer; box-shadow:0 0 0 1px rgba(255,255,255,.25) inset; } .sw i.on { border-color:#fff; box-shadow:0 0 14px currentColor; }
+  #status { min-height:20px; font-size:13px; color:var(--gold); margin-top:10px; }
+  .keys { margin-top:14px; font-size:12px; color:#a99ccb; line-height:1.7; }
+  kbd { background:rgba(255,255,255,.14); border-radius:5px; padding:1px 6px; font-weight:500; }
+  /* hud */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:10; }
+  .panel { background:var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border:1px solid rgba(255,255,255,.12); border-radius:14px; padding:10px 14px; }
+  #topleft { position:absolute; left:max(12px,env(safe-area-inset-left)); top:max(12px,env(safe-area-inset-top)); min-width:210px; max-width:min(300px,52vw); font-size:13px; line-height:1.5; }
+  #topleft b { color:var(--gold); font-size:15px; }
+  #topright { position:absolute; right:max(12px,env(safe-area-inset-right)); top:max(12px,env(safe-area-inset-top)); display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+  #mapwrap { width:min(190px,34vw); height:min(190px,34vw); border-radius:50%; overflow:hidden; border:2px solid rgba(255,255,255,.3); box-shadow:0 0 24px rgba(45,212,255,.35); background:#08101c; }
+  #mini { width:100%; height:100%; display:block; }
+  #arrowbox { text-align:center; font-size:12px; }
+  #arrow { width:44px; height:44px; margin:0 auto 2px; transition:transform .05s linear; filter:drop-shadow(0 0 8px var(--cyan)); }
+  #area { position:absolute; left:50%; top:16%; transform:translateX(-50%); font-size:clamp(22px,5vw,40px); font-weight:700; letter-spacing:.12em; text-transform:uppercase; text-shadow:0 0 22px var(--pink),0 0 4px #000; opacity:0; transition:opacity .5s; white-space:nowrap; }
+  #area.show { opacity:1; }
+  #toast { position:absolute; left:50%; top:30%; transform:translateX(-50%); font-size:clamp(16px,3.4vw,22px); font-weight:700; color:var(--gold); text-shadow:0 0 14px #000; opacity:0; transition:opacity .3s; text-align:center; }
+  #toast.show { opacity:1; }
+  #count { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:clamp(90px,24vw,220px); font-weight:700; color:#fff; text-shadow:0 0 40px var(--pink); }
+  #speedo { position:absolute; right:max(14px,env(safe-area-inset-right)); bottom:max(14px,env(safe-area-inset-bottom)); text-align:right; }
+  #kmh { font-size:clamp(54px,11vw,92px); font-weight:700; line-height:.9; font-style:italic; text-shadow:0 0 18px rgba(45,212,255,.6); }
+  #kmhl { font-size:12px; color:#bdb0dd; letter-spacing:.1em; text-transform:uppercase; }
+  #nitrobar { width:min(240px,50vw); height:10px; margin:8px 0 2px auto; border-radius:6px; background:rgba(255,255,255,.15); overflow:hidden; }
+  #nitrofill { height:100%; width:100%; background:linear-gradient(90deg,#2d9bff,#2dffe0); box-shadow:0 0 14px #2dd4ff; transition:width .1s; }
+  #nitrofill.on { background:linear-gradient(90deg,#ff7a2d,#ffd22d); }
+  #hint { position:absolute; left:50%; bottom:max(10px,env(safe-area-inset-bottom)); transform:translateX(-50%); font-size:12px; color:#bdb0dd; text-align:center; white-space:nowrap; }
+  #room { pointer-events:auto; font-size:13px; min-width:200px; }
+  #room h4 { margin:0 0 6px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:#bdb0dd; }
+  #room .code { font-size:24px; font-weight:700; letter-spacing:.2em; color:var(--gold); }
+  #room ol { margin:6px 0; padding-left:20px; } #room li { margin:2px 0; } #room li.me { color:var(--cyan); }
+  #room button { padding:8px 12px; font-size:13px; margin:4px 4px 0 0; }
+  #speedlines { position:absolute; inset:0; opacity:0; background: radial-gradient(ellipse at center, transparent 45%, rgba(120,200,255,.35) 100%); transition:opacity .2s; mix-blend-mode:screen; }
+  #vign { position:absolute; inset:0; box-shadow: inset 0 0 160px rgba(0,0,0,.65); }
+  .tag { position:absolute; transform:translate(-50%,-100%); font-size:12px; font-weight:700; text-shadow:0 0 6px #000,0 0 3px #000; white-space:nowrap; }
+  #bigmapwrap { position:fixed; inset:0; background:rgba(5,3,12,.92); z-index:20; display:flex; align-items:center; justify-content:center; }
+  #bigmap { max-width:96vw; max-height:92vh; border-radius:14px; border:1px solid rgba(255,255,255,.2); }
+  #results { position:fixed; inset:0; z-index:25; background:rgba(5,3,12,.8); display:flex; align-items:center; justify-content:center; padding:16px; }
+  #results ol { padding-left:22px; font-size:17px; line-height:1.9; }
+  /* touch */
+  #touch { position:fixed; inset:0; z-index:12; pointer-events:none; }
+  #touch .b { position:absolute; pointer-events:auto; border-radius:50%; background:rgba(255,255,255,.12); border:2px solid rgba(255,255,255,.3); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; text-align:center; backdrop-filter:blur(4px); }
+  #touch .b.on { background:rgba(255,45,111,.55); }
+  #pausebtn { position:fixed; left:50%; top:max(10px,env(safe-area-inset-top)); transform:translateX(-50%); z-index:14; padding:6px 14px; font-size:12px; }
+  #loading { position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; background:#07030f; font-size:20px; letter-spacing:.2em; text-transform:uppercase; }
+  @media (max-height:520px) { #hint { display:none; } #topleft { font-size:11px; } }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="menu">
+  <div class="city"></div>
+  <div class="card">
+    <h1>Mumbai Midnight Run</h1>
+    <p class="sub">Open-world night street racing from Colaba to Navi Mumbai. Race friends online.</p>
+    <label for="name">Driver name</label>
+    <input id="name" maxlength="14" placeholder="Your name" autocomplete="off" />
+    <label>Car colour</label>
+    <div class="sw" id="sw"></div>
+    <label for="route">Race</label>
+    <select id="route"></select>
+    <label for="quality">Graphics quality</label>
+    <select id="quality"><option value="high">High</option><option value="balanced">Balanced</option><option value="low">Low (faster)</option></select>
+    <div class="row" style="margin-top:16px"><button id="solo">Drive solo</button><button id="host" class="alt">Host online room</button></div>
+    <div class="row" style="margin-top:10px"><input id="code" maxlength="5" placeholder="Room code" autocapitalize="characters" autocomplete="off" /><button id="join" class="alt">Join room</button></div>
+    <div id="status"></div>
+    <div class="keys"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrow keys drive · <kbd>Space</kbd> handbrake drift · <kbd>Shift</kbd> nitro · <kbd>R</kbd> reset car · <kbd>M</kbd> map · <kbd>C</kbd> camera · <kbd>V</kbd> sound</div>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="speedlines"></div><div id="vign"></div>
+  <div id="topleft" class="panel"><div id="rname"></div><div id="rinfo"></div></div>
+  <div id="topright">
+    <div id="mapwrap"><canvas id="mini" width="380" height="380"></canvas></div>
+    <div id="arrowbox" class="panel hidden"><svg id="arrow" viewBox="0 0 40 40"><path d="M20 3 L34 34 L20 27 L6 34 Z" fill="#2dd4ff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><div id="atext"></div></div>
+    <div id="room" class="panel hidden"></div>
+  </div>
+  <div id="area"></div><div id="toast"></div><div id="count"></div>
+  <div id="speedo"><div id="kmh">0</div><div id="kmhl">kilometres per hour</div><div id="nitrobar"><div id="nitrofill"></div></div><div id="kmhl">Nitro</div></div>
+  <div id="hint">Drive anywhere on land · follow the light beam to the next checkpoint</div>
+  <div id="tags"></div>
+</div>
+<button id="pausebtn" class="alt hidden">Menu</button>
+<div id="touch" class="hidden">
+  <div class="b" id="tl" style="left:14px;bottom:24px;width:78px;height:78px">◀</div>
+  <div class="b" id="tr" style="left:104px;bottom:24px;width:78px;height:78px">▶</div>
+  <div class="b" id="tb" style="right:116px;bottom:24px;width:70px;height:70px">Brake</div>
+  <div class="b" id="tg" style="right:20px;bottom:24px;width:86px;height:86px">Gas</div>
+  <div class="b" id="tn" style="right:20px;bottom:124px;width:64px;height:64px">Nitro</div>
+  <div class="b" id="td" style="right:100px;bottom:106px;width:64px;height:64px">Drift</div>
+</div>
+<div id="bigmapwrap" class="hidden"><canvas id="bigmap"></canvas></div>
+<div id="results" class="hidden"><div class="card"><h1>Race results</h1><ol id="resl"></ol><div class="row"><button id="again">Race again</button><button id="resclose" class="alt">Keep driving</button></div></div></div>
+<div id="loading" class="hidden">Loading Mumbai…</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
