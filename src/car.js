@@ -44,7 +44,7 @@ export function createCarMesh(colorIdx = 0, withLight = false) {
   }
   const tail = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.05, 0.05), toneMapped: false });
   const strip = new THREE.Mesh(GEO.box, tail); strip.scale.set(0.3, 0.12, 0.05); strip.position.set(0, 0.7, -2.31); root.add(strip); // rain light
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color(neon).multiplyScalar(1.8), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color(neon).multiplyScalar(1.2), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
   glow.position.y = 0.14; root.add(glow);
   const flameM = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 4), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const flames = new THREE.Group();
@@ -52,10 +52,10 @@ export function createCarMesh(colorIdx = 0, withLight = false) {
   flames.visible = false; root.add(flames);
   let spot = null, underL = null;
   if (withLight) {
-    spot = new THREE.SpotLight(0xfff1d6, 900, 140, 0.5, 0.6, 1.4); spot.position.set(0, 1, 2); spot.target.position.set(0, 0, 40); root.add(spot, spot.target);
+    spot = new THREE.SpotLight(0xfff6ea, 450, 120, 0.42, 0.9, 1.6); spot.position.set(0, 1, 2); spot.target.position.set(0, 0, 40); root.add(spot, spot.target);
     const under = new THREE.PointLight(neon, 120, 14, 2); under.position.set(0, 0.6, 0); root.add(under); underL = under;
   }
-  return { root, paint, wheels, tail, flames, glow, spot, under: underL, setColor(i) { paint.color.setHex(CAR_COLORS[i % 8]); glow.material.color.setHex(NEON_COLORS[i % 8]).multiplyScalar(1.8); } };
+  return { root, paint, wheels, tail, flames, glow, spot, under: underL, setColor(i) { paint.color.setHex(CAR_COLORS[i % 8]); glow.material.color.setHex(NEON_COLORS[i % 8]).multiplyScalar(1.2); } };
 }
 
 export class Vehicle {

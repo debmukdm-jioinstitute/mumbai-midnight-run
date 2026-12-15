@@ -197,9 +197,9 @@ export function buildWorld(scene, opts = {}) {
   }
   const lampN = lampPos.length;
   const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.3, 10, 6).translate(0, 5, 0), new THREE.MeshStandardMaterial({ color: 0x2a2d36, roughness: 0.6, metalness: 0.5 }), lampN);
-  const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.4, 0.9), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.2, 1.1), toneMapped: false }), lampN);
-  const poolTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,200,120,.9)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }, false);
-  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), lampN);
+  const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.4, 0.9), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.1, 1.5), toneMapped: false }), lampN);
+  const poolTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,225,170,.8)'); gr.addColorStop(1, 'rgba(255,210,140,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }, false);
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), lampN);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SC = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
   lampPos.forEach(([x, z, nx, nz], i) => {
     Q.setFromAxisAngle(Y, Math.atan2(nx, nz)); M.compose(V.set(x, 0, z), Q, SC); poles.setMatrixAt(i, M);
@@ -257,27 +257,39 @@ export function buildWorld(scene, opts = {}) {
   const bm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.12 });
   bm.onBeforeCompile = (sh) => {
     sh.uniforms.uWin = winU;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying vec3 vN0; varying float vSeed;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying vec3 vN0; varying float vSeed, vH;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
         vL = vec3(transformed.x * sc.x, transformed.y * sc.y + sc.y * 0.5, transformed.z * sc.z);
-        vN0 = normal; vSeed = float(gl_InstanceID);`);
+        vN0 = normal; vSeed = float(gl_InstanceID); vH = sc.y;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vL; varying vec3 vN0; varying float vSeed; uniform float uWin;
+        varying vec3 vL; varying vec3 vN0; varying float vSeed, vH; uniform float uWin;
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        { vec3 an = abs(vN0);
-          if (an.y < 0.5) {
+        { vec3 an = abs(vN0); float H = vH;
+          diffuseColor.rgb *= 0.93 + h21(floor(vL.xy * 16.0) + floor(vL.zz * 16.0) + vSeed) * 0.14; // concrete grain
+          if (an.y > 0.5) { diffuseColor.rgb *= 0.45; roughnessFactor = 0.95; } // tar roof
+          else {
             float u = an.x > an.z ? vL.z : vL.x;
-            vec2 g = vec2(u / 3.4, vL.y / 3.6); vec2 c = floor(g); vec2 f = fract(g);
-            float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.2, f.y) * step(f.y, 0.78);
-            float r = h21(c + vec2(vSeed * 1.7, vSeed * 0.37));
-            float on = step(0.42, r) * step(2.5, vL.y);
-            vec3 wc = mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.8, 1.0), step(0.82, r));
-            totalEmissiveRadiance += win * on * wc * (0.8 + r * 0.7) * uWin;
-            diffuseColor.rgb *= 1.0 - win * 0.55;
+            float fl = vL.y / 3.6, fi = floor(fl), ff = fract(fl), bay = u / 3.4, bi = floor(bay), bf = fract(bay);
+            float r = h21(vec2(bi, fi) + vec2(vSeed * 1.7, vSeed * 0.37)), r2 = h21(vec2(bi + 7.0, fi + 3.0) + vSeed);
+            float shop = 1.0 - step(1.0, fi);
+            float win = shop > 0.5 ? step(0.08, bf) * step(bf, 0.92) * step(0.12, ff) * step(ff, 0.75) : step(0.16, bf) * step(bf, 0.84) * step(0.22, ff) * step(ff, 0.8);
+            diffuseColor.rgb *= 1.0 - (1.0 - step(0.12, ff)) * 0.25; // floor slab line
+            float st = h21(vec2(floor(u * 1.5), vSeed));
+            diffuseColor.rgb *= 1.0 - st * 0.3 * (smoothstep(H - 6.0, H, vL.y) + 1.0 - smoothstep(0.0, 6.0, vL.y)); // rain streaks and street grime
+            float ac = step(0.72, r2) * step(0.1, bf) * step(bf, 0.45) * step(0.04, ff) * step(ff, 0.2) * (1.0 - shop) * step(H, 60.0); // air conditioner boxes
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.25, 0.26), ac * 0.85);
+            float glass = win * (1.0 - ac);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.06, 0.09), glass * 0.88);
+            roughnessFactor = mix(roughnessFactor, 0.05, glass); metalnessFactor = mix(metalnessFactor, 0.92, glass);
+            float on = shop > 0.5 ? step(0.2, r) : step(0.42, r);
+            vec3 wc = mix(mix(vec3(1.0, 0.72, 0.4), vec3(0.85, 0.92, 1.0), step(0.6, r2)), vec3(0.4, 0.55, 1.0), step(0.93, r2));
+            totalEmissiveRadiance += glass * on * wc * (0.7 + r * 0.8) * uWin;
+            diffuseColor.rgb *= 1.0 + step(H - 0.9, vL.y) * 0.15; // parapet
           } }`);
   };
+  let bcnMesh;
   const bMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), bm, bInst.length);
   const col = new THREE.Color();
   bInst.forEach((b, i) => {
@@ -290,6 +302,20 @@ export function buildWorld(scene, opts = {}) {
   const nMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.3), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), neon.length);
   neon.forEach((n, i) => { M.compose(V.set(n.x, n.y, n.z), Q.setFromAxisAngle(Y, n.yaw), SC.set(n.w, n.h, 1)); nMesh.setMatrixAt(i, M); nMesh.setColorAt(i, col.setRGB(...n.col)); });
   SC.set(1, 1, 1); nMesh.frustumCulled = false; scene.add(nMesh);
+
+  { // rooftop penthouses, water tanks and aviation beacons
+    const rr = rng(4242), pen = [], tnk = [], bcn = [];
+    for (const b of bInst) {
+      if (b.h < 12) continue; const c = Math.cos(b.yaw), sn = Math.sin(b.yaw), at = (ox, oz) => [b.x + ox * c + oz * sn, b.z - ox * sn + oz * c];
+      const ph = 2.4 + rr() * 2, [px, pz] = at((rr() - 0.5) * b.w * 0.4, (rr() - 0.5) * b.d * 0.4); pen.push([px, b.h + ph / 2, pz, b.w * 0.3, ph, b.d * 0.3, b.yaw]);
+      if (b.tier <= 2 && rr() < 0.7) { const [tx, tz] = at((rr() - 0.5) * b.w * 0.6, (rr() - 0.5) * b.d * 0.6); tnk.push([tx, b.h + 1, tz]); }
+      if (b.h > 70) bcn.push([b.x, b.h + 4, b.z]);
+    }
+    const mk = (geo, mat, list, fn) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)); m.count = list.length; list.forEach((e, i) => { fn(e); m.setMatrixAt(i, M); }); m.frustumCulled = false; scene.add(m); return m; };
+    mk(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x8c8a84, roughness: 0.9 }), pen, ([x, y, z, w, h, d, yaw]) => M.compose(V.set(x, y, z), Q.setFromAxisAngle(Y, yaw), SC.set(w, h, d)));
+    SC.set(1, 1, 1); mk(new THREE.CylinderGeometry(0.9, 0.9, 2, 10), new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.5 }), tnk, ([x, y, z]) => M.compose(V.set(x, y, z), Q.identity(), SC));
+    bcnMesh = mk(new THREE.SphereGeometry(0.6, 6, 4), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.2, 0.2), toneMapped: false }), bcn, ([x, y, z]) => M.compose(V.set(x, y, z), Q.identity(), SC));
+  }
 
   // ---------- landmarks ----------
   const at = (name) => places.find(p => p.name === name);
@@ -371,7 +397,7 @@ export function buildWorld(scene, opts = {}) {
   }
   const bounds = { minX: -200, maxX: 6300, minZ: -6500, maxZ: 400 };
   const setNight = (k) => {
-    winU.value = k; heads.material.color.setRGB(0.25 + 2.95 * k, 0.25 + 1.95 * k, 0.25 + 0.85 * k); pools.material.opacity = 0.22 * k; pools.visible = k > 0.05; nMesh.material.color.setScalar(0.12 + 0.88 * k);
+    winU.value = k; heads.material.color.setRGB(0.25 + 2.35 * k, 0.25 + 1.85 * k, 0.25 + 1.25 * k); pools.material.opacity = 0.12 * k; pools.visible = k > 0.05; if (bcnMesh) bcnMesh.visible = k > 0.3; nMesh.material.color.setScalar(0.12 + 0.88 * k);
   };
   return { setNight, sky, water, waterNormal, roads, places, landXZ, islandsXZ, lakesXZ, onLand, nearestRoad, collide, routeCheckpoints, placeInfo, bounds, buildingCount: bInst.length };
 }

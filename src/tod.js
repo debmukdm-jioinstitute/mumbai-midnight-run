@@ -21,7 +21,7 @@ export function applyTod(G, name) {
   G.hemi.color.setHex(t.hSky); G.hemi.groundColor.setHex(t.hGnd); G.hemi.intensity = t.hI;
   G.renderer.toneMappingExposure = t.exp; G.bloom.strength = G.q.bloom * t.bloom;
   G.world.setNight(t.k); G.world.water.material.color.setHex(t.water); G.sat.tint(t.sat);
-  if (G.car.spot) G.car.spot.intensity = 900 * t.k; G.car.glow.visible = t.k > 0.4; G.car.under && (G.car.under.intensity = 120 * t.k);
+  if (G.car.spot) G.car.spot.intensity = 450 * t.k; G.car.glow.visible = t.k > 0.4; G.car.under && (G.car.under.intensity = 120 * t.k);
   const es = new THREE.Scene(); es.add(new THREE.Mesh(G.world.sky.geometry, G.world.sky.material));
   const pm = new THREE.PMREMGenerator(G.renderer); G.scene.environment?.dispose(); G.scene.environment = pm.fromScene(es, 0, 1, 7000).texture; G.scene.environmentIntensity = t.env; pm.dispose();
 }
